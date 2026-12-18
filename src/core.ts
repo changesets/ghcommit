@@ -107,16 +107,24 @@ export async function commitChanges({
   // GitHub will auto-close as it sees there's no changes with the base.
   else if (force) {
     const tempBranch = `changesets-ghcommit-temp/${branch}`;
+    const { tempRefId } = await createOrForceUpdateTemporaryBranch({
+      octokit,
+      owner,
+      repo,
+      tempBranch,
+      baseSha,
+    });
 
-    try {
-      const { tempRefId } = await createOrForceUpdateTemporaryBranch({
-        octokit,
+    async function deleteTemporaryBranch() {
+      await octokit.rest.git.deleteRef({
         owner,
         repo,
-        tempBranch,
-        baseSha,
+        ref: `heads/${tempBranch}`,
       });
+    }
 
+    let updatedRefId: string | undefined;
+    try {
       const { commitSha } = await createCommit(tempRefId, tempBranch);
 
       const updatedRef = await octokit.rest.git.updateRef({
@@ -126,20 +134,19 @@ export async function commitChanges({
         sha: commitSha,
         force: true,
       });
-      const updatedRefId = updatedRef.data.node_id;
+      updatedRefId = updatedRef.data.node_id;
       if (!updatedRefId) {
         throw new Error(`Failed to force update branch "${branch}"`);
       }
-
-      return { refId: updatedRefId };
-    } finally {
-      // Clean up the temporary branch
-      await octokit.rest.git.deleteRef({
-        owner,
-        repo,
-        ref: `heads/${tempBranch}`,
+    } catch (error) {
+      await deleteTemporaryBranch().catch(() => {
+        // Preserve the original error if cleanup also fails.
       });
+      throw error;
     }
+
+    await deleteTemporaryBranch();
+    return { refId: updatedRefId };
   }
   // [ERROR] If the branch exists but its HEAD does not match the base, and
   // `force` isn't true, we cannot commit to it. Throw an error.
