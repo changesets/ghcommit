@@ -49,7 +49,7 @@
   },
   "devDependencies": {
     "@actions/github": "^9.1.1",
-    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.0.3",
     "@graphql-codegen/cli": "^7.4.2",
     "@tsconfig/node22": "^22.0.7",
